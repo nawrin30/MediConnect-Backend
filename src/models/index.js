@@ -131,6 +131,8 @@ const paymentSchema = new mongoose.Schema({
   },
 
   transactionId: String,
+  gatewayPageURL: String,
+  gatewaySessionKey: String,
   gateway: { type: String, default: "SSLCOMMERZ_SANDBOX" },
 
   refundAmount: { type: Number, min: 0, default: 0 },

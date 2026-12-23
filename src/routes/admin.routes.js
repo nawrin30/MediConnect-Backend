@@ -244,7 +244,13 @@ router.get("/payments", asyncHandler(async (req, res) => {
 router.patch("/payments/:id/status", asyncHandler(async (req, res) => {
   const { status, refundAmount, refundReason } = req.body;
 
-  if (!["PAID", "FAILED", "CANCELLED", "REFUNDED"].includes(status)) {
+  if (status === "PAID") {
+    return res.status(403).json({
+      message: "Payment can only be marked PAID after SSLCommerz server-side verification."
+    });
+  }
+
+  if (!["FAILED", "CANCELLED", "REFUNDED"].includes(status)) {
     return res.status(400).json({
       message: "Invalid payment status."
     });
@@ -527,6 +533,12 @@ router.patch("/appointments/:id/status", async (req, res) => {
     if (!appointment) {
       return res.status(404).json({
         message: "Appointment not found"
+      });
+    }
+
+    if (status === "CONFIRMED" && appointment.paymentStatus !== "PAID") {
+      return res.status(400).json({
+        message: "Payment must be completed before confirming this appointment."
       });
     }
 

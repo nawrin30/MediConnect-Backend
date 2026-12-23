@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { Appointment, DoctorProfile, Notification, Availability } from "../models/index.js";
+import { Appointment, DoctorProfile, Notification, Availability, Payment } from "../models/index.js";
 import { auth, allow } from "../middleware/auth.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 const router=Router();
@@ -22,9 +22,36 @@ router.post("/",allow("PATIENT"),asyncHandler(async(req,res)=>{
   const end=new Date(date.getTime()+30*60000);
   const conflict=await Appointment.findOne({doctor:doctorId,status:{$in:["PENDING","CONFIRMED"]},startsAt:{$lt:end,$gte:new Date(date.getTime()-30*60000)}});
   if(conflict) return res.status(409).json({message:"This appointment slot is no longer available."});
-  const appointment=await Appointment.create({patient:req.user._id,doctor:doctorId,startsAt:date,reason,fee:profile.fee});
-  await Notification.create({user:doctorId,title:"New appointment request",message:`A patient requested an appointment for ${date.toLocaleString()}.`,type:"APPOINTMENT"});
-  res.status(201).json({appointment});
+  const appointment = await Appointment.create({
+    patient: req.user._id,
+    doctor: doctorId,
+    startsAt: date,
+    reason,
+    fee: profile.fee,
+    paymentStatus: "PENDING"
+  });
+
+  const payment = await Payment.create({
+    appointment: appointment._id,
+    patient: req.user._id,
+    amount: Number(profile.fee || 0),
+    currency: "BDT",
+    status: "PENDING",
+    gateway: "SSLCOMMERZ_SANDBOX"
+  });
+
+  await Notification.create({
+    user: doctorId,
+    title: "New appointment request",
+    message: `A patient requested an appointment for ${date.toLocaleString()}.`,
+    type: "APPOINTMENT"
+  });
+
+  res.status(201).json({
+    appointment,
+    payment,
+    message: "Appointment booked. Payment is pending."
+  });
 }));
 router.get("/me",asyncHandler(async(req,res)=>{
   const q=req.user.role==="PATIENT"?{patient:req.user._id}:req.user.role==="DOCTOR"?{doctor:req.user._id}:{};
@@ -37,6 +64,8 @@ router.patch("/:id/status",allow("DOCTOR","PATIENT"),asyncHandler(async(req,res)
   const isDoctor=String(ap.doctor)===String(req.user._id), isPatient=String(ap.patient)===String(req.user._id);
   if(!isDoctor&&!isPatient) return res.status(403).json({message:"Not your appointment."});
   const {status,reason}=req.body;
+  if(isDoctor && status==="CONFIRMED" && ap.status==="PENDING" && ap.paymentStatus!=="PAID")
+    return res.status(400).json({message:"Payment must be completed before the doctor can confirm this appointment."});
   if(isDoctor && status==="CONFIRMED" && ap.status==="PENDING") ap.status="CONFIRMED";
   else if(isDoctor && status==="DECLINED" && ap.status==="PENDING" && reason) {ap.status="DECLINED";ap.declineReason=reason;}
   else if(isDoctor && status==="COMPLETED" && ap.status==="CONFIRMED") ap.status="COMPLETED";

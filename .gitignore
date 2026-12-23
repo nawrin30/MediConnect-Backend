@@ -7,3 +7,5 @@ uploads/
 coverage/
 dist/
 EOF
+.vercel
+.env*
