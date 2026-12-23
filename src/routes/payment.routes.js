@@ -65,6 +65,10 @@ async function validateAndMarkPaid(payload) {
     throw new Error("Payment transaction was not found.");
   }
 
+  if (payment.status !== "PENDING" && payment.status !== "PAID") {
+    throw new Error("This payment is not eligible for gateway verification.");
+  }
+
   if (payment.status === "REFUNDED") {
     throw new Error("This payment has already been refunded.");
   }
@@ -199,6 +203,52 @@ router.post("/ipn", asyncHandler(async (req, res) => {
 
 // All routes below this point require patient authentication.
 router.use(auth);
+
+// Demo-only payment simulation. No financial details are accepted.
+router.post("/:id/demo", allow("PATIENT"), asyncHandler(async (req, res) => {
+  if (String(process.env.DEMO_PAYMENTS_ENABLED).toLowerCase() !== "true") {
+    return res.status(403).json({ message: "Demo payments are disabled." });
+  }
+
+  const payment = await Payment.findOne({
+    _id: req.params.id,
+    patient: req.user._id
+  });
+
+  if (!payment) {
+    return res.status(404).json({ message: "Payment not found." });
+  }
+
+  if (payment.status !== "PENDING") {
+    return res.status(400).json({ message: "Only pending payments can use Demo Payment." });
+  }
+
+  const appointment = await Appointment.findById(payment.appointment);
+
+  if (!appointment || String(appointment.patient) !== String(req.user._id)) {
+    return res.status(404).json({ message: "Appointment not found." });
+  }
+
+  if (["CANCELLED", "DECLINED", "COMPLETED"].includes(appointment.status)) {
+    return res.status(400).json({ message: "Demo payment is unavailable for this appointment." });
+  }
+
+  payment.status = "DEMO_PAID";
+  payment.gateway = "DEMO_ONLY";
+  payment.transactionId = `DEMO-${Date.now()}`;
+  payment.gatewayPageURL = undefined;
+  payment.gatewaySessionKey = undefined;
+  await payment.save();
+
+  appointment.paymentStatus = "DEMO_PAID";
+  await appointment.save();
+
+  return res.json({
+    success: true,
+    demo: true,
+    message: "Demo payment recorded. No money was charged."
+  });
+}));
 
 // Patient payment history
 router.get("/my", allow("PATIENT"), asyncHandler(async (req, res) => {

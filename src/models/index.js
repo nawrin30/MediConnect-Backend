@@ -99,7 +99,7 @@ const appointmentSchema = new mongoose.Schema({
 
   paymentStatus: {
     type: String,
-    enum: ["PENDING", "PAID", "FAILED", "CANCELLED", "REFUNDED"],
+    enum: ["PENDING", "PAID", "DEMO_PAID", "FAILED", "CANCELLED", "REFUNDED"],
     default: "PENDING"
   }
 }, opts);
@@ -126,7 +126,7 @@ const paymentSchema = new mongoose.Schema({
 
   status: {
     type: String,
-    enum: ["PENDING", "PAID", "FAILED", "CANCELLED", "REFUNDED"],
+    enum: ["PENDING", "PAID", "DEMO_PAID", "FAILED", "CANCELLED", "REFUNDED"],
     default: "PENDING"
   },
 

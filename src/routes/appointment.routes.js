@@ -64,7 +64,14 @@ router.patch("/:id/status",allow("DOCTOR","PATIENT"),asyncHandler(async(req,res)
   const isDoctor=String(ap.doctor)===String(req.user._id), isPatient=String(ap.patient)===String(req.user._id);
   if(!isDoctor&&!isPatient) return res.status(403).json({message:"Not your appointment."});
   const {status,reason}=req.body;
-  if(isDoctor && status==="CONFIRMED" && ap.status==="PENDING" && ap.paymentStatus!=="PAID")
+  if(
+    isDoctor &&
+    status==="CONFIRMED" &&
+    ap.status==="PENDING" &&
+    ap.paymentStatus!=="PAID" &&
+    !(ap.paymentStatus==="DEMO_PAID" &&
+      String(process.env.DEMO_PAYMENTS_ENABLED).toLowerCase()==="true")
+  )
     return res.status(400).json({message:"Payment must be completed before the doctor can confirm this appointment."});
   if(isDoctor && status==="CONFIRMED" && ap.status==="PENDING") ap.status="CONFIRMED";
   else if(isDoctor && status==="DECLINED" && ap.status==="PENDING" && reason) {ap.status="DECLINED";ap.declineReason=reason;}

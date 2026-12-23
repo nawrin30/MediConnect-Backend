@@ -536,7 +536,14 @@ router.patch("/appointments/:id/status", async (req, res) => {
       });
     }
 
-    if (status === "CONFIRMED" && appointment.paymentStatus !== "PAID") {
+    if (
+      status === "CONFIRMED" &&
+      appointment.paymentStatus !== "PAID" &&
+      !(
+        appointment.paymentStatus === "DEMO_PAID" &&
+        String(process.env.DEMO_PAYMENTS_ENABLED).toLowerCase() === "true"
+      )
+    ) {
       return res.status(400).json({
         message: "Payment must be completed before confirming this appointment."
       });

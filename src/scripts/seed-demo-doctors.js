@@ -102,7 +102,7 @@ async function seedDoctors() {
             qualification: "Demo Medical Profile",
            experienceYears: (i % 4) + 1,
             licenseNumber: `DEMO-NOT-VALID-${String(i + 1).padStart(3, "0")}`,
-            fee: 0,
+            fee: 500,
             bio: "Sample profile for MediConnect platform demonstration only. Not a real medical professional.",
             imageUrl: `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=e0e7ff&color=3730a3&size=256`,
             chamberName: "Demo location — not a real clinic",
