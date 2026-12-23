@@ -3,7 +3,8 @@ import { randomBytes } from "node:crypto";
 import {
   Payment,
   Appointment,
-  User
+  User,
+  DoctorProfile
 } from "../models/index.js";
 import { auth, allow } from "../middleware/auth.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
@@ -247,20 +248,48 @@ router.post("/:id/checkout", allow("PATIENT"), asyncHandler(async (req, res) => 
     });
   }
 
-  // Reuse an existing pending gateway session instead of creating duplicates.
-  if (
-    payment.status === "PENDING" &&
-    payment.gatewayPageURL
-  ) {
-    return res.json({ success: true, GatewayPageURL: payment.gatewayPageURL });
-  }
+  // Preserve the booked fee. Recover only legacy appointments
+  // whose fee was saved as zero.
+  let amount = Number(appointment.fee);
 
-  const amount = Number(payment.amount);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    const doctorProfile = await DoctorProfile.findOne({
+      user: appointment.doctor,
+      verificationStatus: "APPROVED",
+      active: true
+    }).select("fee");
+
+    const currentFee = Number(doctorProfile?.fee);
+
+    if (Number.isFinite(currentFee) && currentFee >= 10 && currentFee <= 500000) {
+      appointment.fee = currentFee;
+      await appointment.save();
+      amount = currentFee;
+    }
+  }
 
   if (!Number.isFinite(amount) || amount < 10 || amount > 500000) {
     return res.status(400).json({
       message: "Appointment fee must be between BDT 10 and BDT 500,000 for Sandbox checkout."
     });
+  }
+
+  if (payment.status !== "PENDING") {
+    return res.status(400).json({
+      message: "Only pending payments can start Sandbox checkout."
+    });
+  }
+
+  // Refresh stale payment amount and invalidate any old gateway session.
+  if (
+    Number(payment.amount) !== amount ||
+    payment.gatewayPageURL
+  ) {
+    payment.amount = amount;
+    payment.gatewayPageURL = undefined;
+    payment.gatewaySessionKey = undefined;
+    payment.transactionId = undefined;
+    await payment.save();
   }
 
   const patient = await User.findById(req.user._id)
