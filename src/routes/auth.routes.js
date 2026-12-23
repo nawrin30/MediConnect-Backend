@@ -15,10 +15,12 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 
 const router = Router();
 
+const IS_PRODUCTION = process.env.VERCEL === "1";
+
 const COOKIE_OPTIONS = {
   httpOnly: true,
-  secure: process.env.NODE_ENV === "production",
-  sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+  secure: IS_PRODUCTION,
+  sameSite: IS_PRODUCTION ? "none" : "lax",
   path: "/",
   maxAge: 7 * 24 * 60 * 60 * 1000
 };
@@ -219,12 +221,8 @@ router.post(
 
 // LOGOUT
 router.post("/logout", (_req, res) => {
-  res.clearCookie("mc_token", {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
-    path: "/"
-  });
+  const { maxAge, ...clearOptions } = COOKIE_OPTIONS;
+  res.clearCookie("mc_token", clearOptions);
 
   res.json({
     message: "Logged out."
