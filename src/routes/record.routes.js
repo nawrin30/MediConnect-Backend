@@ -13,7 +13,7 @@ const router = Router();
 
 router.use(auth, allow("PATIENT"));
 
-const uploadDir = path.resolve("private-uploads");
+const uploadDir = path.join("/tmp", "mediconnect-private-uploads");
 fs.mkdirSync(uploadDir, { recursive: true });
 
 const storage = multer.diskStorage({
