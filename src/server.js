@@ -1,8 +1,3 @@
-
-import dns from "node:dns";
-
-dns.setServers(["8.8.8.8", "8.8.4.4"]);
-
 import dotenv from "dotenv";
 dotenv.config();
 
@@ -29,13 +24,9 @@ import reminderRoutes from "./routes/reminder.routes.js";
 import doctorManagementRoutes from "./routes/doctor-management.routes.js";
 import paymentRoutes from "./routes/payment.routes.js";
 
-
-
 const app = express();
 
-// Security middleware
-
-app.use("/api/payments", paymentRoutes);
+// Security and request middleware
 app.use(helmet());
 
 app.use(cors({
@@ -43,12 +34,10 @@ app.use(cors({
   credentials: true
 }));
 
-// Request middleware
 app.use(express.json({ limit: "1mb" }));
 app.use(cookieParser());
 app.use(morgan("dev"));
 
-// API rate limiter
 app.use("/api", rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 300
@@ -62,6 +51,38 @@ app.get("/api/health", (_req, res) => {
   });
 });
 
+// Cached MongoDB connection for serverless requests
+async function connectDB() {
+  if (mongoose.connection.readyState === 1) {
+    return;
+  }
+
+  if (!globalThis.mediConnectDBPromise) {
+    globalThis.mediConnectDBPromise = mongoose
+      .connect(process.env.MONGODB_URI)
+      .catch((error) => {
+        globalThis.mediConnectDBPromise = null;
+        throw error;
+      });
+  }
+
+  await globalThis.mediConnectDBPromise;
+}
+
+// Connect database before API routes
+app.use("/api", async (_req, res, next) => {
+  try {
+    await connectDB();
+    next();
+  } catch (error) {
+    console.error("MongoDB connection failed:", error.message);
+
+    res.status(503).json({
+      message: "Database connection failed"
+    });
+  }
+});
+
 // API routes
 app.use("/api/auth", authRoutes);
 app.use("/api/doctors", doctorRoutes);
@@ -71,11 +92,11 @@ app.use("/api/ai", aiRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/records", recordRoutes);
 app.use("/api/admin", adminRoutes);
-
 app.use("/api/prescriptions", prescriptionRoutes);
 app.use("/api/favorites", favoriteRoutes);
 app.use("/api/reminders", reminderRoutes);
 app.use("/api/doctor-management", doctorManagementRoutes);
+app.use("/api/payments", paymentRoutes);
 
 // Error handler
 app.use((err, _req, res, _next) => {
@@ -86,16 +107,20 @@ app.use((err, _req, res, _next) => {
   });
 });
 
-// Start server
-const port = process.env.PORT || 5000;
+// Local development only
+if (!process.env.VERCEL) {
+  const port = process.env.PORT || 5000;
 
-mongoose.connect(process.env.MONGODB_URI)
-  .then(() => {
-    app.listen(port, () => {
-      console.log(`MediConnect API running on ${port}`);
+  connectDB()
+    .then(() => {
+      app.listen(port, () => {
+        console.log(`MediConnect API running on ${port}`);
+      });
+    })
+    .catch((error) => {
+      console.error("MongoDB connection failed:", error.message);
+      process.exit(1);
     });
-  })
-  .catch(err => {
-    console.error("MongoDB connection failed:", err.message);
-    process.exit(1);
-  });
+}
+
+export default app;
